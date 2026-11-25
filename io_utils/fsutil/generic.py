@@ -77,6 +77,11 @@ def is_adls(path: str) -> bool:
                                       or path.startswith('abfs://'))
 
 
+def is_hf(path: str) -> bool:
+    """Check if path is a Hugging Face Hub URI (hf://)"""
+    return isinstance(path, str) and path.startswith('hf://')
+
+
 # TODO (min) Move the s3 specific utility functions into a separate
 # s3_util.py
 def s3_as_s3a(path: str) -> str:
@@ -211,6 +216,15 @@ def copy_file(
             # ADLS handling
             from io_utils.fsutil.impl_adls import copy_file
             copy_file(src, dst)
+        elif isinstance(src_uri, uri.HfURI) or isinstance(
+                dst_uri, uri.HfURI):
+            if not (isinstance(src_uri, (uri.HfURI, uri.LocalURI))
+                    and isinstance(dst_uri, (uri.HfURI, uri.LocalURI))):
+                raise NotImplementedError(
+                    'hf:// paths can only be copied to/from local paths')
+            # Runtime import: huggingface_hub is an optional dependency.
+            from io_utils.fsutil import impl_hf
+            impl_hf.copy_file(src, dst)
         else:
             shutil.copyfile(src, dst)
     except FileNotFoundError:

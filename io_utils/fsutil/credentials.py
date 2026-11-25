@@ -187,4 +187,13 @@ def pyarrow_filesystem(path: str):
         from io_utils.fsutil.adls_arrow import ADLSArrowFileSystem
         return fs.PyFileSystem(  # pyright: ignore[reportPrivateImportUsage]
             fs.FSSpecHandler(ADLSArrowFileSystem.from_uri(path)))
+    if path.startswith('hf://'):
+        # The Hub ships an fsspec filesystem (HfFileSystem) rather than a
+        # native PyArrow one, so bridge it exactly like ADLS above: PyArrow
+        # wraps it as PyFileSystem(FSSpecHandler(...)). HfFileSystem() is
+        # instance-cached by fsspec and resolves Hub auth on use.
+        # Imported lazily: huggingface_hub is the optional 'hf' extra.
+        from huggingface_hub import HfFileSystem
+        return fs.PyFileSystem(  # pyright: ignore[reportPrivateImportUsage]
+            fs.FSSpecHandler(HfFileSystem()))
     return filesystem_type.from_uri(path)[0]

@@ -78,6 +78,11 @@ adls=[
 gcs=[
     "kumo-gcs>=0.1.0.dev1",
 ]
+# Reading/writing Hub repos & buckets through `hf://` URIs
+# (io_utils/fsutil/impl_hf.py, exposed to PyArrow via fsutil.pyarrow_filesystem).
+hf=[
+    "huggingface_hub>=2.0",
+]
 # mlflow-skinny 3.5 added download_artifacts(registry_uri=), which loading
 # by alias uses; nvidia-ml-py adds GPU system metrics.
 mlflow=[

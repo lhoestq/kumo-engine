@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import os.path as osp
-from typing import TypeAlias, Union
+from typing import Optional, TypeAlias, Union
 from urllib.parse import ParseResult, quote, unquote, urlparse
 
 from pydantic import BaseModel, field_validator
@@ -175,7 +175,109 @@ class ADLSURI(BaseModel):
         )
 
 
-AnyURI: TypeAlias = Union[LocalURI, S3URI, GCSURI, UCURI, ADLSURI]
+# huggingface_hub names repo types in the singular ('dataset', ...) while the
+# ``hf://`` grammar uses plural prefixes. Mirrors the library's private
+# ``_TYPE_TO_PREFIX``.
+_HF_TYPE_TO_PREFIX = {'dataset': 'datasets', 'model': 'models',
+                      'space': 'spaces', 'bucket': 'buckets'}
+_HF_PREFIX_TO_TYPE = {v: k for k, v in _HF_TYPE_TO_PREFIX.items()}
+HF_REPO_TYPES = tuple(_HF_TYPE_TO_PREFIX.values())
+
+
+class HfURI(BaseModel):
+    """Hugging Face Hub URI, parsed by ``huggingface_hub`` itself.
+
+    Formats::
+
+        hf://datasets/<repo_id>/<path>
+        hf://spaces/<repo_id>/<path>
+        hf://buckets/<bucket_id>/<path>
+        hf://<repo_id>/<path>                        # model
+        hf://datasets/<repo_id>@<revision>/<path>
+
+    ``<repo_id>``/``<bucket_id>`` are ``<namespace>/<name>``.
+
+    An empty ``path`` refers to the whole repository (a directory).
+    """
+    scheme: str = 'hf'
+    repo_type: str = 'models'
+    repo_id: str
+    revision: Optional[str] = None
+    path: str = ''
+
+    @field_validator('repo_type')
+    @classmethod
+    def _validate_repo_type(cls, v: str) -> str:
+        if v not in HF_REPO_TYPES:
+            raise ValueError(
+                f'expect hf repo type in {HF_REPO_TYPES}, got: {v}')
+        return v
+
+    @field_validator('path')
+    @classmethod
+    def _normalize_path(cls, v: str) -> str:
+        # Like ADLSURI, normalise instead of rejecting: ParseURI callers and
+        # join-style consumers may hand us a leading slash.
+        return v.lstrip('/')
+
+    @classmethod
+    def from_parse_result(cls, o: ParseResult) -> 'HfURI':
+        # Let huggingface_hub own the grammar: this is the parser behind
+        # HfFileSystem.resolve_path(), so fsutil URIs and HfFileSystem paths
+        # cannot drift apart. Raises a ValueError subclass (HfUriError).
+        from huggingface_hub import parse_hf_uri  # optional dependency
+        parsed = parse_hf_uri(
+            f'hf://{(o.netloc + o.path).lstrip("/")}')
+        return cls(
+            repo_type=_HF_TYPE_TO_PREFIX[parsed.type],
+            repo_id=parsed.id,
+            revision=parsed.revision,
+            path=parsed.path_in_repo,
+        )
+
+    def as_url(self) -> str:
+        # Rendered by huggingface_hub, which canonicalises the type prefix
+        # (models become 'hf://models/...') and revision escaping.
+        from huggingface_hub import HfUri  # optional dependency
+        return HfUri(type=self.hf_repo_type, id=self.repo_id,
+                     revision=self.revision,
+                     path_in_repo=self.path).to_uri()
+
+    @property
+    def hf_repo_type(self) -> str:
+        """The singular repo type expected by the huggingface_hub SDK."""
+        return _HF_PREFIX_TO_TYPE[self.repo_type]
+
+    def fsspec_path(self) -> str:
+        """Canonical path without the ``hf://`` scheme.
+
+        ``HfFileSystem`` lists children under scheme-free names, so the
+        PyArrow bridge (fsutil.pyarrow_filesystem) only round-trips this form
+        -- just like PyArrow is handed 'bucket/key' for s3:// and 'path' for
+        abfs:// rather than the full URI.
+        """
+        return self.as_url().removeprefix('hf://')
+
+    def __str__(self) -> str:
+        return self.as_url()
+
+    def filename(self) -> str:
+        """In-repo path of a file object, failing if this is not one."""
+        if len(self.path) == 0 or self.path.endswith('/'):
+            raise ValueError(
+                f"Hugging Face path must point to a file (no trailing "
+                f"slash), but got {self.as_url()})")
+        return self.path
+
+    def dir_path(self) -> str:
+        """The in-repo path of a directory prefix, ''-normalized."""
+        path = self.path
+        if not path:
+            return ''
+        return path if path.endswith('/') else f'{path}/'
+
+
+AnyURI: TypeAlias = Union[LocalURI, S3URI, GCSURI, UCURI, ADLSURI, HfURI]
 
 
 def ParseURI(raw: str) -> AnyURI:
@@ -194,6 +296,8 @@ def ParseURI(raw: str) -> AnyURI:
         return UCURI.from_parse_result(o)
     elif o.scheme == "abfss" or o.scheme == "abfs":
         return ADLSURI.from_parse_result(o)
+    elif o.scheme == "hf":
+        return HfURI.from_parse_result(o)
     elif o.scheme != "":
         raise ValueError(f"unknown scheme {o.scheme} for path {raw}")
 

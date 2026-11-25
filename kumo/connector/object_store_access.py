@@ -8,7 +8,7 @@ from kumo_core.sources.object_store_access import ObjectStoreAccess
 
 from io_utils.fsutil.credentials import credentials_for_provider
 from io_utils.fsutil.s3_connection import active_s3_connection
-from io_utils.fsutil.uri import GCSURI, S3URI, LocalURI, ParseURI
+from io_utils.fsutil.uri import GCSURI, HfURI, S3URI, LocalURI, ParseURI
 
 
 def source_access(path: str) -> ObjectStoreAccess | None:
@@ -93,6 +93,8 @@ def source_reader(path: str, *, file_format: str | None = None,
         root = f'{uri.bucket}/{uri.path}'
     elif isinstance(uri, ADLSURI):
         root = uri.path
+    elif isinstance(uri, HfURI):
+        root = uri.fsspec_path()
     else:
         root = path
     return ObjectStoreSourceReader(filesystem, root=root.rstrip('/'),

@@ -166,16 +166,24 @@ def _get_dataset(
     # tables as empty.
     path = fsutil.s3a_as_s3(path)
     is_adls_path = fsutil.is_adls(path)
-    is_cloud_path = (fsutil.is_s3(path) or fsutil.is_gcs(path) or is_adls_path)
+    # ADLS and the Hugging Face Hub have no native PyArrow filesystem; fsutil
+    # bridges their fsspec filesystems with PyFileSystem(FSSpecHandler(...)).
+    is_hf_path = fsutil.is_hf(path)
+    is_fsspec_path = is_adls_path or is_hf_path
+    is_cloud_path = (fsutil.is_s3(path) or fsutil.is_gcs(path)
+                     or is_fsspec_path)
     filesystem = None
     if is_cloud_path:
         filesystem = (fsutil.pyarrow_filesystem(path)
-                      if is_adls_path or has_filesystem_credential_scope() else
-                      arrow_cloud_filesystem(path))
+                      if is_fsspec_path or has_filesystem_credential_scope()
+                      else arrow_cloud_filesystem(path))
 
     if fsutil.is_local(path) or is_cloud_path:
-        path_without_scheme = (ParseURI(path).path if is_adls_path else
-                               path.removeprefix("s3://").removeprefix("gs://"))
+        # HfFileSystem and ADLS both consume scheme-free paths.
+        path_without_scheme = (
+            ParseURI(path).fsspec_path() if is_hf_path else
+            ParseURI(path).path if is_adls_path else
+            path.removeprefix("s3://").removeprefix("gs://"))
         if path.endswith("*"):
             # no filesystem or wildcard character for string matching:
             trimmed_path = path_without_scheme.removesuffix("*")

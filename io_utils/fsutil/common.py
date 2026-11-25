@@ -88,7 +88,7 @@ def get_scheme(path: str) -> str:
 
     The value comes from the ``scheme`` attribute on the parsed URI object
     (defined in ``uri.py``).  Returns one of: ``'s3'``, ``'gs'``, ``'dbfs'``,
-    ``'abfss'``, ``'local'``.
+    ``'abfss'``, ``'hf'``, ``'local'``.
     """
     parsed = ParseURI(path)
     return parsed.scheme

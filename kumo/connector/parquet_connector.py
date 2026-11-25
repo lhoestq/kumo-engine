@@ -369,8 +369,9 @@ class ParquetConnector(FileConnector):
             df = pd.concat(partial_dfs, ignore_index=ignore_index)
 
         else:
-            if fsutil.is_s3(path) or fsutil.is_gcs(path) or fsutil.is_ucv(
-                    path) or fsutil.is_adls(path):
+            if (fsutil.is_s3(path) or fsutil.is_gcs(path)
+                    or fsutil.is_ucv(path) or fsutil.is_adls(path)
+                    or fsutil.is_hf(path)):
                 df = self._load_pandas_df_from_directory(path, cols)
             else:
                 pf = pq.ParquetDataset(path, pre_buffer=sample)

@@ -68,6 +68,7 @@ from .generic import (
     is_adls,
     is_empty_dir,
     is_gcs,
+    is_hf,
     is_s3,
     s3_as_s3a,
     s3a_as_s3,
@@ -80,7 +81,7 @@ logger = logging.getLogger(__name__)
 N.B. importing impl_* is required to pick up singledispatch overloads
 """
 for module_name in ("impl_local", "impl_s3", "impl_gcs", "impl_ucv",
-                    "impl_adls"):
+                    "impl_adls", "impl_hf"):
     try:
         importlib.import_module(f".{module_name}", package=__name__)
         logger.debug('Loaded fsutil implementation module: %s', module_name)
@@ -122,6 +123,7 @@ __all__ = [
     'get_scheme',
     'supports_multipart_upload',
     'is_gcs',
+    'is_hf',
     'is_local',
     'is_adls',
     'is_s3',

@@ -323,6 +323,10 @@ def get_train_table_schema(train_table_path: str) -> pa.Schema:
         with fsutil.TemporaryDirectory() as temp_dir:
             fsutil.copy_file(single_file, temp_dir)
             dataset: pq.ParquetDataset = pq.ParquetDataset(temp_dir)
+    elif fsutil.is_hf(single_file):
+        # The Hub's fsspec filesystem is bridged for PyArrow by fsutil.
+        dataset = pq.ParquetDataset(
+            single_file, filesystem=fsutil.pyarrow_filesystem(single_file))
     elif fsutil.is_s3(single_file) or fsutil.is_gcs(single_file):
         # Normalize s3a first so the strip and filesystem both see s3://.
         single_file = fsutil.s3a_as_s3(single_file)
@@ -337,8 +341,9 @@ def get_train_table_schema(train_table_path: str) -> pa.Schema:
         raise ValidationException(
             title="Unsupported train table path",
             message=(
-                "Operation only supports local, S3, and GCS paths. "
-                "Use a local path, `s3://...`, or `gs://...` parquet dataset."),
+                "Operation only supports local, S3, GCS, and Hugging Face "
+                "paths. Use a local path, `s3://...`, `gs://...`, or "
+                "`hf://datasets/...` parquet dataset."),
         )
 
     return dataset.schema

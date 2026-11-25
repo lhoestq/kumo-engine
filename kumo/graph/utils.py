@@ -305,7 +305,12 @@ def read_parquet(
         if parquet_num_rows(file_path) > max_row_limit:
             raise RuntimeError(f"{file_path} exceeds the row limit of "
                                f"{max_row_limit}.")
-    if fsutil.is_s3(file_path) or fsutil.is_gcs(file_path):
+    if fsutil.is_hf(file_path):
+        # The Hub's fsspec filesystem is bridged for PyArrow by fsutil.
+        table = parquet.read_table(
+            file_path, columns=cols,
+            filesystem=fsutil.pyarrow_filesystem(file_path))
+    elif fsutil.is_s3(file_path) or fsutil.is_gcs(file_path):
         # Route cloud reads through the credentialed, fork-safe choke point;
         # local paths keep the native read. Normalize s3a first so the strip
         # and filesystem both see s3:// (no-op for plain s3://).
